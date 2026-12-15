@@ -514,11 +514,28 @@ class TransportLifetimeTests(unittest.TestCase):
         self.assert_safe(caught.exception)
         self.assertEqual(transport.calls, 1)
 
+    def _start_renewal(self, client):
+        now = datetime.now(timezone.utc)
+        lease = dict(id="lease", run_id="run", core_id="core", leased_by_identity_id="owner", status="active",
+                     renewed_at=now.isoformat(), expires_at=(now + timedelta(seconds=1)).isoformat())
+        renewal = _LeaseRenewal(client, "run", "lease", 1, None)
+        renewal.start(lease, lease, time.monotonic())
+        return renewal
+
+    def test_connected_core_expiry_interrupts_stalled_native_renewal(self):
+        with loopback("stall") as (url, started, closed, _):
+            renewal = self._start_renewal(SwarmClient(base_url=url, timeout=4))
+            try:
+                self.assertTrue(started.wait(2))
+                self.assertTrue(closed.wait(1.5))
+                self.assertTrue(renewal.is_set())
+            finally:
+                renewal.close()
+
     def test_connected_core_renewal_cleanup_interrupts_inflight_native_io_and_joins(self):
         with loopback("stall") as (url, started, closed, _):
             client = SwarmClient(base_url=url, timeout=2)
-            renewal = _LeaseRenewal(client, "run", "lease", 1, None)
-            renewal.start()
+            renewal = self._start_renewal(client)
             try:
                 self.assertTrue(started.wait(2))
                 began = time.monotonic()

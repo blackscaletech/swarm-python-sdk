@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import io
 import json
 import unittest
@@ -453,7 +454,10 @@ class SwarmSDKExecutionTests(unittest.TestCase):
                     }
                 ),
                 json_response({"id": "run_1", "status": "running"}),
-                json_response({"id": "lease_1", "status": "active"}),
+                json_response({"id": "lease_1", "status": "active", "run_id": "run_1",
+                               "core_id": "core_1", "leased_by_identity_id": "idn_core_1",
+                               "renewed_at": datetime.now(timezone.utc).isoformat(),
+                               "expires_at": (datetime.now(timezone.utc) + timedelta(seconds=60)).isoformat()}),
                 json_response(
                     {
                         "run": {"id": "run_1", "status": "succeeded"},

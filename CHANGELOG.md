@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.4 - 2026-12-15
+
+- Respect the server's granted lease deadline, including shorter grants and runtime caps.
+- Stop work on stalled or invalid renewals and report uncertain outcomes without replaying execution.
+
 ## 0.1.3 - 2026-10-24
 
 - Merge additional query parameters without corrupting existing URL queries or fragments.

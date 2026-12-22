@@ -266,6 +266,10 @@ class SwarmClientCore:
 
     def list(self, path: str, *, query: dict[str, Any] | None = None) -> CollectionPage:
         data, response = self.request("GET", path, query=query)
+        return self._collection_result(data, response)
+
+    @staticmethod
+    def _collection_result(data: Any, response: HTTPResponse) -> CollectionPage:
         return CollectionPage(
             items=data if isinstance(data, list) else [],
             next_cursor=response.headers.get("x-next-cursor"),

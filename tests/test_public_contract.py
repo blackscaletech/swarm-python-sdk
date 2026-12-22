@@ -12,7 +12,7 @@ class PublicContractTests(unittest.TestCase):
     def test_contract_is_the_reviewed_public_snapshot(self):
         raw = files("swarm_sdk").joinpath("client-contract.json").read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(),
-                         "6ff272e88ef4af66d833d3912bbdf12ac49b1f13f5bc700bd98cb7d5e89801c5")
+                         "a37b5dc215d5088c4619f4070499a58cd2512d39db92930cdc33f5ad56f9a317")
         contract = json.loads(raw)
         self.assertEqual(contract["schemaVersion"], "swarm.sdk-contract.v1")
         self.assertEqual(contract["apiVersion"], "v1")
@@ -27,7 +27,7 @@ class PublicContractTests(unittest.TestCase):
     def test_entire_operation_policy_matches_without_regeneration(self):
         contract = json.loads(files("swarm_sdk").joinpath("client-contract.json").read_bytes())
         self.assertEqual(tuple(tuple(row) for row in contract["operationPolicies"]), CLIENT_OPERATION_POLICIES)
-        self.assertEqual(len(CLIENT_OPERATION_POLICIES), 302)
+        self.assertEqual(len(CLIENT_OPERATION_POLICIES), 304)
 
     def test_type_marker_is_available_to_installed_consumers(self):
         self.assertTrue(files("swarm_sdk").joinpath("py.typed").is_file())

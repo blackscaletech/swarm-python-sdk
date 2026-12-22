@@ -51,7 +51,7 @@ class AuthorityNormalizationTests(unittest.TestCase):
         fields = CONTRACT["fields"]
         self.assertEqual(set(fields["runRequirements"]), set(REQUIREMENTS))
         scoring = {"rubric_key", "version", "pass_threshold", "fail_threshold", "strict_mode",
-                   "dimensions", "accepted_evaluation_method_keys"}
+                   "dimensions", "accepted_evaluation_method_keys", "required_evaluations"}
         self.assertEqual(set(fields["scoringContract"]), scoring)
         self.assertEqual(set(fields["scoringDimension"]), {"key", "weight_bps", "min_required"})
         self.assertEqual(set(fields["runContextRef"]), {"resource_type", "resource_id"})
@@ -123,7 +123,7 @@ class AuthorityNormalizationTests(unittest.TestCase):
         self.assertEqual(transport.requests, [])
 
     def test_scoring_accepted_methods_are_preserved_case_sensitive_and_keyed(self):
-        scoring = {"rubric_key": "rubric", "version": 1, "pass_threshold": 80, "fail_threshold": 20,
+        scoring = {"rubric_key": "rubric", "version": 1, "pass_threshold": 80, "fail_threshold": 20, "required_evaluations": 2,
                    "strict_mode": True, "dimensions": [{"key": "quality", "weight_bps": 10000, "min_required": 1}],
                    "accepted_evaluation_method_keys": [" z.method ", "A.method", "A.method"]}
         normalized = _normalize_scoring_contract(scoring)

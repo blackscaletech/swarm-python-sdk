@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-22
+
+- Search private records and Space evidence using request bodies instead of URLs.
+- Support optional `required_evaluations` in scoring contracts, including automation profiles.
+
 ## 0.1.4 - 2026-12-15
 
 - Respect the server's granted lease deadline, including shorter grants and runtime caps.

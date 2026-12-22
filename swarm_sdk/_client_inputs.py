@@ -194,8 +194,12 @@ def _normalize_scoring_contract(input_data: Any) -> dict[str, Any] | None:
     if not isinstance(input_data, dict):
         raise ValueError("scoring_contract must be an object")
     if input_data.keys() - {"rubric_key", "version", "pass_threshold", "fail_threshold", "strict_mode",
-                            "dimensions", "accepted_evaluation_method_keys"}:
+                            "dimensions", "accepted_evaluation_method_keys", "required_evaluations"}:
         raise ValueError("scoring_contract contains unsupported fields")
+    if "required_evaluations" in input_data:
+        count = input_data["required_evaluations"]
+        if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= 8:
+            raise ValueError("scoring_contract.required_evaluations must be an integer from 0 to 8")
     methods = (_constraint_list(input_data["accepted_evaluation_method_keys"], "accepted_evaluation_method_keys")
                if "accepted_evaluation_method_keys" in input_data else [])
     if "rubric_key" in input_data and not isinstance(input_data["rubric_key"], str):
@@ -251,6 +255,8 @@ def _normalize_scoring_contract(input_data: Any) -> dict[str, Any] | None:
     }
     if methods:
         normalized["accepted_evaluation_method_keys"] = methods
+    if "required_evaluations" in input_data:
+        normalized["required_evaluations"] = input_data["required_evaluations"]
     if (
         normalized["rubric_key"] == ""
         and normalized["version"] == 0
@@ -259,6 +265,7 @@ def _normalize_scoring_contract(input_data: Any) -> dict[str, Any] | None:
         and normalized["strict_mode"] is False
         and len(normalized_dimensions) == 0
         and not methods
+        and "required_evaluations" not in input_data
     ):
         return None
     return normalized

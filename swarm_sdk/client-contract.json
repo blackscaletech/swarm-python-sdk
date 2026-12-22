@@ -24,6 +24,7 @@
       "dimensions",
       "fail_threshold",
       "pass_threshold",
+      "required_evaluations",
       "rubric_key",
       "strict_mode",
       "version"
@@ -1154,6 +1155,12 @@
     ],
     [
       "POST",
+      "/v1/search",
+      false,
+      null
+    ],
+    [
+      "POST",
       "/v1/setups",
       true,
       "durable-content"
@@ -1613,6 +1620,12 @@
       "/v1/spaces/{spaceId}/runs:claim-next",
       true,
       "fresh-attempt"
+    ],
+    [
+      "POST",
+      "/v1/spaces/{spaceId}/search/evidence",
+      false,
+      null
     ],
     [
       "POST",

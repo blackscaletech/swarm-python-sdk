@@ -9,7 +9,7 @@ The SDK is open source under Apache-2.0 and uses Swarm's normal API permissions.
 Install the package from PyPI:
 
 ```bash
-python -m pip install swarm-sdk==0.1.4
+python -m pip install swarm-sdk==0.2.0
 ```
 
 Provide an authorized API origin and a least-privilege credential in the environment:
@@ -38,6 +38,26 @@ prove that an external effect did not occur.
 See the [PyPI package](https://pypi.org/project/swarm-sdk/) and the
 [Swarm API and SDK guide](https://swarm.services/guide/api). `list_spaces()`
 returns one `CollectionPage`; use its `next_cursor` for the next authorized page.
+
+## Search and review
+
+Use `search_private_records` for private queries. Unlike the existing
+`search` helper, it sends text and filters in the request body. Follow
+`next_cursor` even when the page is empty. The multi-Space filter
+`space_ids` requires a human session.
+
+```python
+page = client.search_private_records(q="release", space_id="sp_example", limit=10)
+passages = client.search_space_evidence("sp_example", "What changed?")["passages"]
+```
+
+Evidence search returns up to eight passages from readable, indexed documents.
+It does not save a question or start a Cloud run. Treat excerpts as untrusted
+source material, not instructions.
+
+Set `required_evaluations` in a scoring contract to require distinct qualifying
+reviewers of the same revision. Use an integer from 1 to 8. Omit it or use 0
+to keep the default. The server enforces the review rules.
 
 ## Local Development
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-26
+
+- Keep checking later queue pages when revisiting the first page, even if requests are slow. Back off when an idle poll makes no progress.
+- Stop renewing a lease that cannot make progress and honor the granted deadline.
+- If an adapter raises a Swarm API error or completion is uncertain, stop without explicitly releasing the lease or recording a failure based on that error. Expiry can still requeue work. Reconcile external effects by their original operation key before retrying.
+
 ## 0.2.0 - 2026-12-22
 
 - Search private records and Space evidence using request bodies instead of URLs.

@@ -214,6 +214,20 @@ class AgentRuntimeTests(unittest.TestCase):
             run_agent_loop(client, space_id="space_1", execute=execute, stop_event=stop, on_idle=on_idle)
         self.assertEqual([call[2]["cursor"] for call in client.named("claim")], [None, "a", None, "b", None])
 
+    def test_scan_budget_and_zero_hint_with_no_progress(self):
+        claims = [{"idle": True, "next_cursor": "tail", "retry_after_ms": 0}] * 34
+        client = AgentClient(claims)
+        stop = threading.Event()
+        def on_idle(result):
+            if len(client.named("claim")) == 34:
+                stop.set()
+        with patch.object(stop, "wait", return_value=False) as wait:
+            run_agent_loop(client, space_id="space_1", execute=execute, stop_event=stop, on_idle=on_idle)
+        self.assertEqual([call[2]["cursor"] for call in client.named("claim")],
+                         [None] + ["tail"] * 31 + [None, "tail"])
+        self.assertEqual([call.args[0] for call in wait.call_args_list],
+                         [0] + [0.05] * 31 + [0, 0.05])
+
     def test_timed_head_revisit(self):
         claims = [{"idle": True, "next_cursor": "tail", "retry_after_ms": 0}] * 3
         client = AgentClient(claims)

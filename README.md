@@ -506,8 +506,10 @@ stopped before claiming. For an explicit `acquire_run(...)` response, use
 The loop follows idle cursors and periodically revisits the queue head without
 discarding its tail cursor, guaranteeing a tail request between head revisits
 even when each poll is slow. `poll_interval_seconds` defaults to 3 and
-`revisit_interval_seconds` to 30; idle `retry_after_ms` hints are bounded to
-30 seconds. Optional `on_idle(result)` and `on_execution(result)` callbacks run
+`revisit_interval_seconds` to 30. The loop revisits after 32 pages or the
+configured interval. Idle `retry_after_ms` hints are bounded to 30 seconds;
+an idle page that repeats its cursor or has none waits at least 50 ms.
+Optional `on_idle(result)` and `on_execution(result)` callbacks run
 on the calling thread. The adapter also runs synchronously there; background
 threads only renew/watch the lease, and are stopped and joined on exit. Use a
 finite client/adapter transport timeout and cooperative cancellation; custom

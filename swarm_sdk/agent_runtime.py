@@ -446,6 +446,7 @@ def run_agent_loop(
             return
         pages += 1
         # A head revisit is one page, not a restart that starves a long tail.
+        requested = cursor
         cursor = resume_cursor or result["next_cursor"] or None
         must_scan_tail = resume_cursor is not None
         if not result["idle"]:
@@ -456,6 +457,6 @@ def run_agent_loop(
             on_idle(result)
         hint = _number(result["retry_after_ms"])
         delay = _bounded_delay(hint, scale=0.001) if hint is not None else None
-        if cursor is not None and hint == 0:
+        if cursor is not None and cursor != requested and hint == 0:
             delay = 0.0
         stopper.wait(poll_delay if delay is None else delay)

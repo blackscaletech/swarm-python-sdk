@@ -352,34 +352,26 @@ class AgentRuntimeTests(unittest.TestCase):
             run_agent_once(client, space_id="space_1", execute=execute)
         self.assertEqual(len(client.named("release")), 1)
 
-    def test_adapter_exception_does_not_publish_exception_artifact_or_become_poll_retry(self):
-        client = AgentClient()
-        error = SwarmAPIError("unrecognized-internal-secret timeout", status=503)
-        adapter = unittest.mock.Mock(side_effect=error)
-        with self.assertRaises(SwarmAPIError) as caught:
-            run_agent_loop(client, space_id="space_1", execute=adapter)
-        self.assertIs(caught.exception, error)
-        adapter.assert_called_once()
-        self.assertEqual(len(client.named("claim")), 1)
-        self.assertEqual(client.named("complete")[0][1][1],
-                         {"lease_id": "lease_run_1", "outcome": "failed"})
-        self.assert_no_lease_threads()
+    def test_callback_api_error_never_publishes_explicitly_requeues_or_retries(self):
+        for status in [401, 403, 408, 409, 422, 429, 500, 503]:
+            for exact in [False, True]:
+                with self.subTest(status=status, exact=exact):
+                    client = AgentClient()
+                    error = SwarmAPIError("private callback error", status=status)
+                    adapter = unittest.mock.Mock(side_effect=error)
+                    with self.assertRaises(SwarmAPIError) as caught:
+                        if exact:
+                            execute_agent_acquisition(client, acquisition(), space_id="space_1", execute=adapter)
+                        else:
+                            run_agent_loop(client, space_id="space_1", execute=adapter)
+                    self.assertIs(caught.exception, error)
+                    adapter.assert_called_once()
+                    self.assertTrue(adapter.call_args.args[2].is_set())
+                    self.assertEqual(len(client.named("claim")), 0 if exact else 1)
+                    self.assertEqual(client.named("complete") + client.named("release"), [])
+                    self.assert_no_lease_threads()
 
-    def test_adapter_authority_loss_never_attempts_completion(self):
-        for status in [401, 403, 409]:
-            with self.subTest(status=status):
-                client = AgentClient()
-                error = SwarmAPIError("authority lost", status=status, body={"code": "credential_revoked"})
-                adapter = unittest.mock.Mock(side_effect=error)
-                with self.assertRaises(SwarmAPIError) as caught:
-                    run_agent_once(client, space_id="space_1", execute=adapter)
-                self.assertIs(caught.exception, error)
-                self.assertTrue(adapter.call_args.args[2].is_set())
-                self.assertEqual(client.named("complete"), [])
-                self.assertEqual(len(client.named("release")), 1)
-                self.assert_no_lease_threads()
-
-    def test_adapter_error_preserved_when_failure_report_and_release_fail(self):
+    def test_adapter_error_preserved_when_failure_report_is_uncertain(self):
         claim = acquisition()
         client = AgentClient([claim])
         client.scripts["complete"] = [SwarmAPIError("revoked", status=403)]
@@ -388,7 +380,7 @@ class AgentRuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             execute_agent_acquisition(client, claim, space_id="space_1", execute=unittest.mock.Mock(side_effect=error))
         self.assertIs(caught.exception, error)
-        self.assertEqual(len(client.named("release")), 1)
+        self.assertEqual(client.named("release"), [])
 
     def test_success_requires_a_body_and_explicit_failed_or_canceled_results_are_not_success(self):
         for outcome in ["failed", "canceled"]:
@@ -429,6 +421,35 @@ class AgentRuntimeTests(unittest.TestCase):
                 self.assertNotEqual(keys[0], keys[1])
                 self.assertEqual(len(set(keys[1:])), 1)
                 self.assert_no_lease_threads()
+
+    def test_unchanged_expiry_does_not_create_a_renewal_storm(self):
+        lease = acquisition()["run_lease"]
+        guard = runtime._LeaseRenewal(AgentClient(), lease, 300, None)
+        guard._deadline = 3.2
+        clock = [0.0]
+
+        def wait(seconds):
+            self.assertGreaterEqual(seconds, 0.25)
+            clock[0] += seconds
+            return False
+
+        with patch.object(runtime.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(guard._stop_renewing, "wait", side_effect=wait), \
+                patch.object(guard, "renew") as renew:
+            guard._renew_loop()
+            self.assertEqual(renew.call_count, 4)
+            self.assertLess(clock[0], guard._deadline)
+            clock[0] = guard._deadline
+            with self.assertRaisesRegex(RuntimeError, "expired"):
+                guard.check()
+
+    def test_relative_grant_accounts_for_slow_network_and_clock_skew(self):
+        lease = acquisition()["run_lease"]
+        lease.update(renewed_at="2030-01-01T00:00:00Z", expires_at="2030-01-01T00:00:01Z")
+        with patch.object(runtime.time, "monotonic", return_value=10.4), patch.object(runtime.time, "time", return_value=0):
+            self.assertAlmostEqual(runtime._lease_deadline(lease, lease, 300, 10), 10.95)
+            with self.assertRaisesRegex(RuntimeError, "expired"):
+                runtime._lease_deadline(lease, lease, 300, 9)
 
     def test_expiry_stops_adapter_even_with_a_blocked_renewal(self):
         claim = acquisition(ttl_seconds=1)
@@ -551,7 +572,7 @@ class AgentRuntimeTests(unittest.TestCase):
         self.assertEqual(len(client.named("claim")), 1)
         self.assertEqual(len(client.named("complete")), 4)
         self.assertEqual(len({call[2]["idempotency_key"] for call in client.named("complete")}), 1)
-        self.assertEqual(len(client.named("release")), 1)
+        self.assertEqual(client.named("release"), [])
 
     def test_missing_terminal_response_cannot_fake_success(self):
         client = AgentClient()
@@ -559,7 +580,7 @@ class AgentRuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_agent_once(client, space_id="space_1", execute=execute)
         self.assertEqual(len(client.named("complete")), 1)
-        self.assertEqual(len(client.named("release")), 1)
+        self.assertEqual(client.named("release"), [])
 
     def test_public_client_transport_loss_preserves_retry_key(self):
         class LostResponseTransport(FakeTransport):

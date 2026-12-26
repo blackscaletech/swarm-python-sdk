@@ -516,7 +516,11 @@ stop an arbitrary callback. Cancellation or lost ownership sets
 the adapter's stop event, prevents completion, and best-effort releases the lease
 even when the caller's stop event is already set. Cleanup release is one request
 with its own intent key, without retry backoff, and never replaces the primary
-error.
+error. A callback that raises `SwarmAPIError` stops the loop without an explicit
+release or a terminal write. An uncertain completion also suppresses release.
+Unlike 0.2.0, this neither fails the Run based on a nested API status nor
+immediately requeues possibly applied work. Expiry can still requeue it;
+reconcile external effects by their original operation key before retrying.
 
 Each API intent has a fresh explicit key reused across at most three transient
 retries with bounded backoff, including 429/503 and transport response loss.

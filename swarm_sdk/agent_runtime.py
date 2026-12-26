@@ -118,9 +118,15 @@ def _lease_deadline(lease: Any, original: dict[str, Any], ttl_seconds: int, bega
         if expires.tzinfo is None:
             raise ValueError("missing timezone")
         remaining = expires.timestamp() - time.time()
+        grant_seconds = float(ttl_seconds)
+        if "renewed_at" in lease:
+            renewed = datetime.fromisoformat(lease["renewed_at"].replace("Z", "+00:00"))
+            if renewed.tzinfo is None:
+                raise ValueError("missing timezone")
+            grant_seconds = min(grant_seconds, (expires - renewed).total_seconds())
     except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
         raise ValueError("Agent lease requires a valid expires_at") from None
-    deadline = min(time.monotonic() + remaining, began + ttl_seconds) - 0.05
+    deadline = min(time.monotonic() + remaining, began + grant_seconds) - 0.05
     if deadline <= time.monotonic():
         raise RuntimeError("Agent lease expired")
     return deadline
@@ -199,7 +205,10 @@ class _LeaseRenewal:
     def _renew_loop(self) -> None:
         while not self.work_stop.is_set():
             with self._lock:
-                interval = max(0.01, (self._deadline - time.monotonic()) * 0.5)
+                remaining = self._deadline - time.monotonic()
+            if remaining <= 0.25:
+                return  # The independent expiry watcher remains active.
+            interval = max(0.25, remaining * 0.5)
             if self._stop_renewing.wait(interval):
                 return
             try:
@@ -260,10 +269,13 @@ def execute_agent_acquisition(
     lease_id = lease.get("id") if isinstance(lease, dict) else None
     if not isinstance(lease_id, str) or not lease_id:
         raise ValueError("Agent acquisition requires run and run_lease identifiers")
-    completed = False
+    release_on_exit = True
     renewal: _LeaseRenewal | None = None
 
     def complete(payload: dict[str, Any]) -> dict[str, Any]:
+        nonlocal release_on_exit
+        # Completion may have committed even if its response never arrives.
+        release_on_exit = False
         key = _intent_key("complete")
         terminal = _call(lambda: client.complete_run(run_id, payload, idempotency_key=key),
                          stop_event=renewal.work_stop, check=renewal.check, client=client)
@@ -304,7 +316,9 @@ def execute_agent_acquisition(
             payload = _output(execution, lease_id)
         except Exception as error:
             renewal.stop_renewing()
-            if isinstance(error, SwarmAPIError) and error.status in {401, 403, 409}:
+            if isinstance(error, SwarmAPIError) and not renewal.work_stop.is_set():
+                # A nested API error does not prove that the host applied no effects.
+                release_on_exit = False
                 renewal._lose(error)
                 raise
             # Only adapter failures are reported as failed, and only while the
@@ -312,20 +326,18 @@ def execute_agent_acquisition(
             try:
                 renewal.check()
                 complete({"lease_id": lease_id, "outcome": "failed"})
-                completed = True
             except Exception:
                 pass
             raise
         renewal.stop_renewing()
         renewal.check()
         terminal = complete(payload)
-        completed = True
         return {"acquisition": acquisition, "context": context, "execution": execution,
                 "run": terminal, "run_lease": renewal.latest_lease}
     finally:
         if renewal is not None:
             renewal.close()
-        if not completed:
+        if release_on_exit:
             key = _intent_key("release")
             try:
                 # Cancellation must not suppress abandonment of the lease.

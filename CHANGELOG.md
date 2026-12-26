@@ -6,7 +6,8 @@
 
 - Keep checking later queue pages when revisiting the first page, even if requests are slow. Back off when an idle poll makes no progress.
 - Stop renewing a lease that cannot make progress and honor the granted deadline.
-- If an adapter raises a Swarm API error or completion is uncertain, stop without explicitly releasing the lease or recording a failure based on that error. Expiry can still requeue work. Reconcile external effects by their original operation key before retrying.
+
+**Upgrading from 0.2.0:** An ordinary callback exception still reports a failed Run without sending the exception text. If the callback raises `SwarmAPIError`, the agent runner now stops without marking the Run failed or explicitly releasing its lease. If a completion response is lost, the runner retries the completion, not the callback. If the outcome remains uncertain, it stops without releasing the lease. Expiry can still requeue work. Check the Run and reconcile external effects using the original operation key before retrying.
 
 ## 0.2.0 - 2026-12-22
 
